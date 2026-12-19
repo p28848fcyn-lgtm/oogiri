@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>リアルタイム大喜利</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      max-width: 720px;
+      margin: 24px auto;
+      padding: 0 16px;
+      background: #f6f7fb;
+      color: #222;
+    }
+    .card {
+      background: #fff;
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+    }
+    label {
+      display: block;
+      font-weight: bold;
+      margin-top: 10px;
+      margin-bottom: 4px;
+    }
+    input, textarea, button {
+      font-size: 15px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+    }
+    input, textarea {
+      width: 100%;
+      box-sizing: border-box;
+    }
+    button {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      cursor: pointer;
+      margin-top: 8px;
+    }
+    button.vote-btn {
+      background: #059669;
+      margin-top: 0;
+      font-size: 13px;
+      padding: 6px 10px;
+    }
+    .answer-item {
+      border-top: 1px solid #eee;
+      padding: 12px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .answer-item:first-child {
+      border-top: none;
+    }
+    .meta {
+      font-size: 12px;
+      color: #666;
+      margin-top: 4px;
+    }
+    .prompt-box {
+      font-size: 18px;
+      font-weight: bold;
+      padding: 10px;
+      background: #eff6ff;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+  <h1>リアルタイム大喜利</h1>
+
+  <div class="card">
+    <label for="roomInput">部屋ID（みんなと同じIDを入力）</label>
+    <input id="roomInput" type="text" value="room-01" placeholder="例: room-01" />
+    <button id="joinBtn" type="button">この部屋に接続</button>
+    <div class="meta" id="statusText">接続準備中...</div>
+  </div>
+
+  <div class="card">
+    <label for="promptInput">お題</label>
+    <input id="promptInput" type="text" placeholder="例: こんな学校は嫌だ。どんな学校？" />
+    <button id="savePromptBtn" type="button">お題を更新</button>
+    <div style="margin-top: 12px;">
+      <div class="meta">現在のお題</div>
+      <div class="prompt-box" id="currentPrompt">（まだお題がありません）</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <label for="nicknameInput">ニックネーム（本名は入れないでね）</label>
+    <input id="nicknameInput" type="text" placeholder="例: 匿名プレイヤー" />
+
+    <label for="answerInput">回答</label>
+    <textarea id="answerInput" rows="2" placeholder="おもしろい回答を入力しよう"></textarea>
+    <button id="sendAnswerBtn" type="button">回答を投稿</button>
+  </div>
+
+  <div class="card">
+    <h2>みんなの回答</h2>
+    <div id="answersList">まだ回答はありません。</div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getDatabase,
+      ref,
+      set,
+      push,
+      onValue,
+      runTransaction
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyB_5C3I33USPkqvtXbXujnU5HtU8xChq6A",
+      authDomain: "oogiri-a490a.firebaseapp.com",
+      databaseURL: "https://oogiri-a490a-default-rtdb.firebaseio.com",
+      projectId: "oogiri-a490a",
+      storageBucket: "oogiri-a490a.firebasestorage.app",
+      messagingSenderId: "306140118194",
+      appId: "1:306140118194:web:656f07b49e96b9a6059dab",
+      measurementId: "G-2WYHNVP0BH"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    const roomInput = document.getElementById("roomInput");
+    const joinBtn = document.getElementById("joinBtn");
+    const statusText = document.getElementById("statusText");
+    const promptInput = document.getElementById("promptInput");
+    const savePromptBtn = document.getElementById("savePromptBtn");
+    const currentPrompt = document.getElementById("currentPrompt");
+    const nicknameInput = document.getElementById("nicknameInput");
+    const answerInput = document.getElementById("answerInput");
+    const sendAnswerBtn = document.getElementById("sendAnswerBtn");
+    const answersList = document.getElementById("answersList");
+
+    let currentRoomId = sanitizeRoomId(roomInput.value || "room-01");
+    let unsubscribePrompt = null;
+    let unsubscribeAnswers = null;
+
+    function sanitizeRoomId(raw) {
+      const cleaned = raw.trim().replace(/[.#$[\]/]/g, "-");
+      return cleaned || "room-01";
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function subscribeRoom(roomId) {
+      if (unsubscribePrompt) unsubscribePrompt();
+      if (unsubscribeAnswers) unsubscribeAnswers();
+
+      currentRoomId = sanitizeRoomId(roomId);
+      roomInput.value = currentRoomId;
+      statusText.textContent = `接続中の部屋: rooms/${currentRoomId}`;
+
+      const promptRef = ref(db, `rooms/${currentRoomId}/prompt`);
+      const answersRef = ref(db, `rooms/${currentRoomId}/answers`);
+
+      unsubscribePrompt = onValue(promptRef, (snapshot) => {
+        const val = snapshot.val();
+        currentPrompt.textContent = val ? val : "（まだお題がありません）";
+      });
+
+      unsubscribeAnswers = onValue(answersRef, (snapshot) => {
+        const data = snapshot.val();
+        if (!data) {
+          answersList.innerHTML = "まだ回答はありません。";
+          return;
+        }
+
+        const items = Object.entries(data).map(([id, value]) => ({
+          id,
+          name: value?.name || "名無し",
+          text: value?.text || "",
+          votes: Number(value?.votes || 0),
+          createdAt: Number(value?.createdAt || 0)
+        }));
+
+        items.sort((a, b) => b.votes - a.votes || a.createdAt - b.createdAt);
+
+        answersList.innerHTML = items.map((item) => `
+          <div class="answer-item">
+            <div>
+              <div><strong>${escapeHtml(item.text)}</strong></div>
+              <div class="meta">回答者: ${escapeHtml(item.name)} / 票数: ${item.votes}</div>
+            </div>
+            <button class="vote-btn" type="button" data-id="${escapeHtml(item.id)}">いいね (+1)</button>
+          </div>
+        `).join("");
+
+        answersList.querySelectorAll(".vote-btn").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const answerId = btn.getAttribute("data-id");
+            const voteRef = ref(db, `rooms/${currentRoomId}/answers/${answerId}/votes`);
+            await runTransaction(voteRef, (currentVotes) => (currentVotes || 0) + 1);
+          });
+        });
+      });
+    }
+
+    joinBtn.addEventListener("click", () => {
+      subscribeRoom(roomInput.value);
+    });
+
+    savePromptBtn.addEventListener("click", async () => {
+      const text = promptInput.value.trim();
+      if (!text) return;
+      await set(ref(db, `rooms/${currentRoomId}/prompt`), text);
+      promptInput.value = "";
+    });
+
+    sendAnswerBtn.addEventListener("click", async () => {
+      const text = answerInput.value.trim();
+      if (!text) return;
+      const name = nicknameInput.value.trim() || "名無し";
+      const newRef = push(ref(db, `rooms/${currentRoomId}/answers`));
+      await set(newRef, {
+        name,
+        text,
+        votes: 0,
+        createdAt: Date.now()
+      });
+      answerInput.value = "";
+    });
+
+    subscribeRoom(currentRoomId);
+  </script>
+</body>
+</html>
