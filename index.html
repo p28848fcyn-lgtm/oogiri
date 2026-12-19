@@ -62,6 +62,9 @@
     button.announce {
       background: #d97706;
     }
+    button.ai-btn {
+      background: #0f766e;
+    }
     .badge {
       display: inline-block;
       padding: 3px 8px;
@@ -79,6 +82,13 @@
       border-left: 4px solid #2563eb;
       border-radius: 8px;
       margin-top: 8px;
+    }
+    .ai-box {
+      background: #f0fdfa;
+      border: 1px solid #99f6e4;
+      border-radius: 10px;
+      padding: 12px;
+      margin-top: 12px;
     }
     .meta {
       font-size: 13px;
@@ -126,81 +136,132 @@
       font-weight: bold;
       margin-top: 6px;
     }
+    .ok-msg {
+      color: #0f766e;
+      font-size: 13px;
+      font-weight: bold;
+      margin-top: 6px;
+    }
   </style>
 </head>
 <body>
   <h1>リアルタイム大喜利</h1>
 
-  <!-- 部屋・役割設定 -->
-  <div class="card">
+  <!-- ルーム・枠選択画面 -->
+  <div class="card" id="lobbyScreen">
     <div class="row" style="justify-content: space-between;">
-      <span class="badge" id="roomBadge">部屋: room-01</span>
-      <span class="badge" id="countsBadge">採点者: 0/2人 ・ プレイヤー: 0/50人</span>
+      <span class="badge" id="lobbyRoomBadge">部屋: room-01</span>
+      <span class="badge" id="lobbyCountsBadge">採点者: 0/2人 ・ プレイヤー: 0/50人</span>
     </div>
 
-    <label for="roomInput">部屋ID（みんなで同じIDを入力）</label>
+    <h2>ルームと参加枠を決める</h2>
+    <label for="roomInput">ルームID（みんなで同じIDを入力）</label>
     <input id="roomInput" type="text" value="room-01" placeholder="例: room-01" />
 
     <label for="roleSelect">参加する枠</label>
     <select id="roleSelect">
-      <option value="player">プレイヤー（最大50人）</option>
-      <option value="judge">採点者（最大2人）</option>
+      <option value="player">プレイヤー専用画面（最大50人）</option>
+      <option value="judge">採点者専用画面（最大2人）</option>
     </select>
 
     <label for="nameInput">ニックネーム（本名は入れないでね）</label>
     <input id="nameInput" type="text" placeholder="例: ひらめき太郎" />
 
-    <div class="row" style="margin-top: 12px;">
-      <button id="joinBtn" type="button">この枠で参加する</button>
-      <button id="leaveBtn" type="button" class="secondary">退出する</button>
+    <div class="row" style="margin-top: 14px;">
+      <button id="joinBtn" type="button">この枠で参加して画面を切り替える</button>
     </div>
 
-    <div class="meta" id="mySessionText">未参加（閲覧のみ）</div>
-    <div class="notice" id="errorText"></div>
+    <div class="notice" id="lobbyErrorText"></div>
   </div>
 
-  <!-- 採点者コントロール -->
-  <div class="card" id="judgePanel" style="display: none;">
-    <h2>採点者メニュー</h2>
-    <label for="promptInput">新しいお題を出す（出すと新しいお題ラウンドが始まります）</label>
-    <input id="promptInput" type="text" placeholder="例: こんなコンビニは嫌だ。どんなコンビニ？" />
-    <div class="row" style="margin-top: 10px;">
-      <button id="postPromptBtn" type="button">お題を出題する</button>
-      <button id="announceBtn" type="button" class="announce">結果発表（自動集計・順位決定）</button>
-    </div>
-    <div class="meta">※「結果発表」を押すと、今のお題の回答が座布団枚数順に集計されて全員に表示されます。</div>
-  </div>
-
-  <!-- 現在のお題 -->
-  <div class="card">
+  <!-- 専用画面共通ヘッダー -->
+  <div class="card" id="screenHeader" style="display: none;">
     <div class="row" style="justify-content: space-between;">
-      <h2>現在のお題</h2>
-      <span class="badge" id="phaseBadge">回答受付中</span>
+      <span class="badge" id="activeScreenBadge">専用画面</span>
+      <span class="badge" id="activeCountsBadge">採点者: 0/2人 ・ プレイヤー: 0/50人</span>
     </div>
-    <div class="prompt-box" id="currentPrompt">（まだお題が出ていません）</div>
-    <div class="meta" id="roundMeta">ラウンド: -</div>
-  </div>
-
-  <!-- プレイヤー回答フォーム -->
-  <div class="card" id="playerPanel">
-    <h2>回答を投稿する（1つのお題につき1回まで）</h2>
-    <textarea id="answerInput" rows="2" placeholder="おもしろい回答を入力しよう"></textarea>
+    <div class="meta" id="activeSessionText">参加中</div>
     <div class="row" style="margin-top: 10px;">
-      <button id="submitAnswerBtn" type="button">回答を送信</button>
+      <button id="switchLobbyBtn" type="button" class="secondary">ルーム・枠を選び直す</button>
     </div>
-    <div class="meta" id="answerLimitText">参加するとこのお題に1回回答できます。</div>
+    <div class="notice" id="screenErrorText"></div>
   </div>
 
-  <!-- 結果発表エリア -->
-  <div class="card" id="resultsCard" style="display: none;">
-    <h2>結果発表（座布団集計・順位）</h2>
-    <div id="resultsList"></div>
+  <!-- 採点者専用画面 -->
+  <div id="judgeScreen" style="display: none;">
+    <div class="card">
+      <h2>採点者専用：お題を出す・AIに考えてもらう</h2>
+
+      <div class="ai-box">
+        <strong>AIにお題を考えてもらう</strong>
+        <div class="meta">
+          下のボタンを押すと、AIにお題を出してもらうための指示文をコピーできます。AIに作ったお題を「お題入力欄」に貼り付けて出題してください。
+        </div>
+        <div class="row" style="margin-top: 8px;">
+          <button id="copyAiPromptBtn" type="button" class="ai-btn">AI用お題リクエスト文をコピー</button>
+        </div>
+        <div class="ok-msg" id="aiCopyMsg"></div>
+      </div>
+
+      <label for="promptInput">お題（手入力またはAIが考えたお題を貼り付け）</label>
+      <input id="promptInput" type="text" placeholder="例: こんな学校は嫌だ。どんな学校？" />
+
+      <div class="row" style="margin-top: 10px;">
+        <button id="postPromptBtn" type="button">このお題を出題する（新ラウンド）</button>
+        <button id="announceBtn" type="button" class="announce">結果発表（自動集計・順位決定）</button>
+      </div>
+      <div class="meta">※新しいお題を出すと、プレイヤーはまた1回ずつ回答できるようになります。</div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content: space-between;">
+        <h2>現在のお題</h2>
+        <span class="badge" id="judgePhaseBadge">お題待ち</span>
+      </div>
+      <div class="prompt-box" id="judgeCurrentPrompt">（まだお題が出ていません）</div>
+      <div class="meta" id="judgeRoundMeta">ラウンド: -</div>
+    </div>
+
+    <div class="card" id="judgeResultsCard" style="display: none;">
+      <h2>結果発表（座布団自動集計・順位）</h2>
+      <div id="judgeResultsList"></div>
+    </div>
+
+    <div class="card">
+      <h2>回答一覧・採点（座布団1〜5枚）</h2>
+      <div id="judgeAnswersList">まだ回答はありません。</div>
+    </div>
   </div>
 
-  <!-- 回答一覧・採点エリア -->
-  <div class="card">
-    <h2>みんなの回答一覧</h2>
-    <div id="answersList">まだ回答はありません。</div>
+  <!-- 参加者（プレイヤー）専用画面 -->
+  <div id="playerScreen" style="display: none;">
+    <div class="card">
+      <div class="row" style="justify-content: space-between;">
+        <h2>現在のお題</h2>
+        <span class="badge" id="playerPhaseBadge">お題待ち</span>
+      </div>
+      <div class="prompt-box" id="playerCurrentPrompt">（まだお題が出ていません）</div>
+      <div class="meta" id="playerRoundMeta">ラウンド: -</div>
+    </div>
+
+    <div class="card">
+      <h2>回答を投稿する（1つのお題につき1回まで）</h2>
+      <textarea id="answerInput" rows="2" placeholder="おもしろい回答を入力しよう"></textarea>
+      <div class="row" style="margin-top: 10px;">
+        <button id="submitAnswerBtn" type="button">回答を送信</button>
+      </div>
+      <div class="meta" id="answerLimitText">1つのお題につき1回回答できます。</div>
+    </div>
+
+    <div class="card" id="playerResultsCard" style="display: none;">
+      <h2>結果発表（座布団集計・順位）</h2>
+      <div id="playerResultsList"></div>
+    </div>
+
+    <div class="card">
+      <h2>みんなの回答</h2>
+      <div id="playerAnswersList">まだ回答はありません。</div>
+    </div>
   </div>
 
   <script type="module">
@@ -212,8 +273,7 @@
       get,
       push,
       remove,
-      onValue,
-      runTransaction
+      onValue
     } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-database.js";
 
     const firebaseConfig = {
@@ -233,38 +293,53 @@
     const MAX_JUDGES = 2;
     const MAX_PLAYERS = 50;
 
-    // 要素取得
+    // 画面要素
+    const lobbyScreen = document.getElementById("lobbyScreen");
+    const screenHeader = document.getElementById("screenHeader");
+    const judgeScreen = document.getElementById("judgeScreen");
+    const playerScreen = document.getElementById("playerScreen");
+
+    const lobbyRoomBadge = document.getElementById("lobbyRoomBadge");
+    const lobbyCountsBadge = document.getElementById("lobbyCountsBadge");
     const roomInput = document.getElementById("roomInput");
     const roleSelect = document.getElementById("roleSelect");
     const nameInput = document.getElementById("nameInput");
     const joinBtn = document.getElementById("joinBtn");
-    const leaveBtn = document.getElementById("leaveBtn");
-    const roomBadge = document.getElementById("roomBadge");
-    const countsBadge = document.getElementById("countsBadge");
-    const mySessionText = document.getElementById("mySessionText");
-    const errorText = document.getElementById("errorText");
+    const lobbyErrorText = document.getElementById("lobbyErrorText");
 
-    const judgePanel = document.getElementById("judgePanel");
+    const activeScreenBadge = document.getElementById("activeScreenBadge");
+    const activeCountsBadge = document.getElementById("activeCountsBadge");
+    const activeSessionText = document.getElementById("activeSessionText");
+    const switchLobbyBtn = document.getElementById("switchLobbyBtn");
+    const screenErrorText = document.getElementById("screenErrorText");
+
+    // 採点者要素
+    const copyAiPromptBtn = document.getElementById("copyAiPromptBtn");
+    const aiCopyMsg = document.getElementById("aiCopyMsg");
     const promptInput = document.getElementById("promptInput");
     const postPromptBtn = document.getElementById("postPromptBtn");
     const announceBtn = document.getElementById("announceBtn");
+    const judgePhaseBadge = document.getElementById("judgePhaseBadge");
+    const judgeCurrentPrompt = document.getElementById("judgeCurrentPrompt");
+    const judgeRoundMeta = document.getElementById("judgeRoundMeta");
+    const judgeResultsCard = document.getElementById("judgeResultsCard");
+    const judgeResultsList = document.getElementById("judgeResultsList");
+    const judgeAnswersList = document.getElementById("judgeAnswersList");
 
-    const phaseBadge = document.getElementById("phaseBadge");
-    const currentPromptEl = document.getElementById("currentPrompt");
-    const roundMeta = document.getElementById("roundMeta");
-
-    const playerPanel = document.getElementById("playerPanel");
+    // プレイヤー要素
+    const playerPhaseBadge = document.getElementById("playerPhaseBadge");
+    const playerCurrentPrompt = document.getElementById("playerCurrentPrompt");
+    const playerRoundMeta = document.getElementById("playerRoundMeta");
     const answerInput = document.getElementById("answerInput");
     const submitAnswerBtn = document.getElementById("submitAnswerBtn");
     const answerLimitText = document.getElementById("answerLimitText");
-
-    const resultsCard = document.getElementById("resultsCard");
-    const resultsList = document.getElementById("resultsList");
-    const answersList = document.getElementById("answersList");
+    const playerResultsCard = document.getElementById("playerResultsCard");
+    const playerResultsList = document.getElementById("playerResultsList");
+    const playerAnswersList = document.getElementById("playerAnswersList");
 
     let currentRoomId = sanitizeRoomId(roomInput.value || "room-01");
     let myMemberKey = null;
-    let myRole = null; // "judge" | "player" | null
+    let myRole = null; // null | "judge" | "player"
     let myName = "";
 
     let latestMembers = {};
@@ -288,13 +363,16 @@
         .replace(/'/g, "&#39;");
     }
 
+    function setErrors(msg) {
+      lobbyErrorText.textContent = msg || "";
+      screenErrorText.textContent = msg || "";
+    }
+
     function getCounts(membersObj) {
       const list = Object.values(membersObj || {});
       const judges = list.filter((m) => m.role === "judge");
       const players = list.filter((m) => m.role === "player");
       return {
-        judges,
-        players,
         judgeCount: judges.length,
         playerCount: players.length
       };
@@ -305,7 +383,7 @@
         .filter(([, m]) => m.role === "judge")
         .sort(([, a], [, b]) => (a.joinedAt || 0) - (b.joinedAt || 0));
       const idx = judges.findIndex(([key]) => key === memberKey);
-      return idx >= 0 ? idx + 1 : 0; // 1 または 2
+      return idx >= 0 ? idx + 1 : 0;
     }
 
     function subscribeRoom(roomId) {
@@ -315,8 +393,7 @@
 
       currentRoomId = sanitizeRoomId(roomId);
       roomInput.value = currentRoomId;
-      roomBadge.textContent = `部屋: ${currentRoomId}`;
-      errorText.textContent = "";
+      lobbyRoomBadge.textContent = `部屋: ${currentRoomId}`;
 
       const membersRef = ref(db, `rooms/${currentRoomId}/members`);
       const roundRef = ref(db, `rooms/${currentRoomId}/currentRound`);
@@ -349,70 +426,6 @@
       });
     }
 
-    async function joinRoom() {
-      errorText.textContent = "";
-      const targetRoom = sanitizeRoomId(roomInput.value || "room-01");
-      if (targetRoom !== currentRoomId) {
-        await leaveCurrentRoom();
-        subscribeRoom(targetRoom);
-      }
-
-      const selectedRole = roleSelect.value;
-      const enteredName = (nameInput.value || "").trim() ||
-        (selectedRole === "judge" ? "採点者" : "プレイヤー");
-
-      const membersRef = ref(db, `rooms/${currentRoomId}/members`);
-      const snap = await get(membersRef);
-      const members = snap.val() || {};
-
-      // すでに自分が参加中なら名前・枠を更新（別枠へ移る場合は枠空きを確認）
-      if (myMemberKey && members[myMemberKey]) {
-        const otherMembers = { ...members };
-        delete otherMembers[myMemberKey];
-        const { judgeCount, playerCount } = getCounts(otherMembers);
-        if (selectedRole === "judge" && judgeCount >= MAX_JUDGES) {
-          errorText.textContent = `採点者枠は最大${MAX_JUDGES}人までです。`;
-          return;
-        }
-        if (selectedRole === "player" && playerCount >= MAX_PLAYERS) {
-          errorText.textContent = `プレイヤー枠は最大${MAX_PLAYERS}人までです。`;
-          return;
-        }
-        await set(ref(db, `rooms/${currentRoomId}/members/${myMemberKey}`), {
-          role: selectedRole,
-          name: enteredName,
-          joinedAt: members[myMemberKey].joinedAt || Date.now()
-        });
-        myRole = selectedRole;
-        myName = enteredName;
-        renderAll();
-        return;
-      }
-
-      const { judgeCount, playerCount } = getCounts(members);
-      if (selectedRole === "judge" && judgeCount >= MAX_JUDGES) {
-        errorText.textContent = `採点者枠はいっぱい（${MAX_JUDGES}/${MAX_JUDGES}人）です。プレイヤー枠を選んでください。`;
-        return;
-      }
-      if (selectedRole === "player" && playerCount >= MAX_PLAYERS) {
-        errorText.textContent = `プレイヤー枠はいっぱい（${MAX_PLAYERS}/${MAX_PLAYERS}人）です。`;
-        return;
-      }
-
-      const newRef = push(membersRef);
-      const now = Date.now();
-      await set(newRef, {
-        role: selectedRole,
-        name: enteredName,
-        joinedAt: now
-      });
-
-      myMemberKey = newRef.key;
-      myRole = selectedRole;
-      myName = enteredName;
-      renderAll();
-    }
-
     async function leaveCurrentRoom() {
       if (myMemberKey) {
         try {
@@ -423,18 +436,100 @@
       }
       myMemberKey = null;
       myRole = null;
+    }
+
+    async function joinRoomAndSwitchScreen() {
+      setErrors("");
+      const targetRoom = sanitizeRoomId(roomInput.value || "room-01");
+      if (targetRoom !== currentRoomId) {
+        await leaveCurrentRoom();
+        subscribeRoom(targetRoom);
+      }
+
+      const selectedRole = roleSelect.value;
+      const enteredName =
+        (nameInput.value || "").trim() ||
+        (selectedRole === "judge" ? "採点者" : "プレイヤー");
+
+      const membersRef = ref(db, `rooms/${currentRoomId}/members`);
+      const snap = await get(membersRef);
+      const members = snap.val() || {};
+
+      if (myMemberKey && members[myMemberKey]) {
+        const others = { ...members };
+        delete others[myMemberKey];
+        const { judgeCount, playerCount } = getCounts(others);
+
+        if (selectedRole === "judge" && judgeCount >= MAX_JUDGES) {
+          setErrors(`採点者枠は最大${MAX_JUDGES}人までです。`);
+          return;
+        }
+        if (selectedRole === "player" && playerCount >= MAX_PLAYERS) {
+          setErrors(`プレイヤー枠は最大${MAX_PLAYERS}人までです。`);
+          return;
+        }
+
+        await set(ref(db, `rooms/${currentRoomId}/members/${myMemberKey}`), {
+          role: selectedRole,
+          name: enteredName,
+          joinedAt: members[myMemberKey].joinedAt || Date.now()
+        });
+
+        myRole = selectedRole;
+        myName = enteredName;
+        renderAll();
+        return;
+      }
+
+      const { judgeCount, playerCount } = getCounts(members);
+      if (selectedRole === "judge" && judgeCount >= MAX_JUDGES) {
+        setErrors(`採点者枠はいっぱい（${MAX_JUDGES}/${MAX_JUDGES}人）です。プレイヤー枠を選んでください。`);
+        return;
+      }
+      if (selectedRole === "player" && playerCount >= MAX_PLAYERS) {
+        setErrors(`プレイヤー枠はいっぱい（${MAX_PLAYERS}/${MAX_PLAYERS}人）です。`);
+        return;
+      }
+
+      const newRef = push(membersRef);
+      await set(newRef, {
+        role: selectedRole,
+        name: enteredName,
+        joinedAt: Date.now()
+      });
+
+      myMemberKey = newRef.key;
+      myRole = selectedRole;
+      myName = enteredName;
       renderAll();
     }
 
+    async function returnToLobby() {
+      setErrors("");
+      await leaveCurrentRoom();
+      renderAll();
+    }
+
+    async function copyAiPrompt() {
+      const aiPromptText =
+        "大喜利のお題を3つ考えてください。みんなが想像しやすく、おもしろい回答が出やすい短いお題にしてください。";
+      try {
+        await navigator.clipboard.writeText(aiPromptText);
+        aiCopyMsg.textContent = "AI用リクエスト文をコピーしました！AIに貼り付けてお題を作ってもらいましょう。";
+      } catch (e) {
+        aiCopyMsg.textContent = "コピーできませんでした。次の文を手動でコピーしてください：「" + aiPromptText + "」";
+      }
+    }
+
     async function postNewPrompt() {
-      errorText.textContent = "";
+      setErrors("");
       if (myRole !== "judge") {
-        errorText.textContent = "お題を出せるのは採点者だけです。";
+        setErrors("お題を出せるのは採点者だけです。");
         return;
       }
       const text = (promptInput.value || "").trim();
       if (!text) {
-        errorText.textContent = "お題を入力してください。";
+        setErrors("お題を入力してください。");
         return;
       }
 
@@ -455,48 +550,46 @@
     }
 
     async function announceResults() {
-      errorText.textContent = "";
+      setErrors("");
       if (myRole !== "judge") {
-        errorText.textContent = "結果発表ができるのは採点者だけです。";
+        setErrors("結果発表ができるのは採点者だけです。");
         return;
       }
       if (!latestRound || !latestRound.roundId) {
-        errorText.textContent = "まだお題がありません。";
+        setErrors("まだお題がありません。");
         return;
       }
-
       await set(ref(db, `rooms/${currentRoomId}/currentRound/announced`), true);
     }
 
     async function submitAnswer() {
-      errorText.textContent = "";
+      setErrors("");
       if (myRole !== "player" || !myMemberKey) {
-        errorText.textContent = "回答するにはプレイヤー枠で参加してください。";
+        setErrors("回答するにはプレイヤー専用画面から参加してください。");
         return;
       }
       if (!latestRound || !latestRound.roundId) {
-        errorText.textContent = "まだお題が出ていません。";
+        setErrors("まだお題が出ていません。");
         return;
       }
       if (latestRound.announced) {
-        errorText.textContent = "このお題は結果発表済みのため回答できません。";
+        setErrors("このお題は結果発表済みのため回答できません。");
         return;
       }
 
       const text = (answerInput.value || "").trim();
       if (!text) {
-        errorText.textContent = "回答を入力してください。";
+        setErrors("回答を入力してください。");
         return;
       }
 
-      // 1つのお題につき1人1回まで（memberKey単位で保存して重複を防止）
       const myAnswerRef = ref(
         db,
         `rooms/${currentRoomId}/answers/${latestRound.roundId}/${myMemberKey}`
       );
       const existing = await get(myAnswerRef);
       if (existing.exists()) {
-        errorText.textContent = "このお題にはすでに1回回答済みです。";
+        setErrors("このお題にはすでに1回回答済みです。");
         return;
       }
 
@@ -504,8 +597,8 @@
         playerKey: myMemberKey,
         playerName: myName || "プレイヤー",
         text,
-        zabuton1: 0, // 採点者1の座布団(1〜5、0は未採点)
-        zabuton2: 0, // 採点者2の座布団(1〜5、0は未採点)
+        zabuton1: 0,
+        zabuton2: 0,
         createdAt: Date.now()
       });
 
@@ -517,7 +610,6 @@
         const z1 = Number(val?.zabuton1 || 0);
         const z2 = Number(val?.zabuton2 || 0);
         const total = z1 + z2;
-        const ratedCount = (z1 > 0 ? 1 : 0) + (z2 > 0 ? 1 : 0);
         return {
           key,
           playerName: val?.playerName || "プレイヤー",
@@ -525,19 +617,16 @@
           z1,
           z2,
           total,
-          ratedCount,
           createdAt: Number(val?.createdAt || 0)
         };
       });
 
-      // 座布団合計の多い順 → 同じ合計なら投稿順
       list.sort((a, b) => b.total - a.total || a.createdAt - b.createdAt);
 
-      // 同点順位（1位, 1位, 3位...）を付与
       let currentRank = 1;
-      return list.map((item, index) => {
-        if (index > 0 && item.total < list[index - 1].total) {
-          currentRank = index + 1;
+      return list.map((item, idx) => {
+        if (idx > 0 && item.total < list[idx - 1].total) {
+          currentRank = idx + 1;
         }
         return { ...item, rank: currentRank };
       });
@@ -545,51 +634,63 @@
 
     function renderAll() {
       const { judgeCount, playerCount } = getCounts(latestMembers);
-      countsBadge.textContent = `採点者: ${judgeCount}/${MAX_JUDGES}人 ・ プレイヤー: ${playerCount}/${MAX_PLAYERS}人`;
+      const countsLabel = `採点者: ${judgeCount}/${MAX_JUDGES}人 ・ プレイヤー: ${playerCount}/${MAX_PLAYERS}人`;
+      lobbyCountsBadge.textContent = countsLabel;
+      activeCountsBadge.textContent = countsLabel;
+      lobbyRoomBadge.textContent = `部屋: ${currentRoomId}`;
+
+      // ルーム参加後は専用画面へ切り替え
+      if (!myRole) {
+        lobbyScreen.style.display = "block";
+        screenHeader.style.display = "none";
+        judgeScreen.style.display = "none";
+        playerScreen.style.display = "none";
+        return;
+      }
+
+      lobbyScreen.style.display = "none";
+      screenHeader.style.display = "block";
 
       const mySlot = myRole === "judge" ? getJudgeSlotNumber(latestMembers, myMemberKey) : 0;
 
       if (myRole === "judge") {
-        mySessionText.textContent = `参加中: 採点者${mySlot ? `#${mySlot}` : ""}（${myName}）`;
-        judgePanel.style.display = "block";
-        playerPanel.style.display = "none";
-      } else if (myRole === "player") {
-        mySessionText.textContent = `参加中: プレイヤー（${myName}）`;
-        judgePanel.style.display = "none";
-        playerPanel.style.display = "block";
+        judgeScreen.style.display = "block";
+        playerScreen.style.display = "none";
+        activeScreenBadge.textContent = `採点者専用画面（ルーム: ${currentRoomId}）`;
+        activeSessionText.textContent = `参加中: 採点者${mySlot ? `#${mySlot}` : ""}（${myName}）`;
       } else {
-        mySessionText.textContent = "未参加（閲覧のみ。枠を選んで「この枠で参加する」を押してください）";
-        judgePanel.style.display = "none";
-        playerPanel.style.display = "block";
+        judgeScreen.style.display = "none";
+        playerScreen.style.display = "block";
+        activeScreenBadge.textContent = `参加者専用画面（ルーム: ${currentRoomId}）`;
+        activeSessionText.textContent = `参加中: プレイヤー（${myName}）`;
       }
 
-      // お題・フェーズ表示
-      if (!latestRound || !latestRound.roundId) {
-        currentPromptEl.textContent = "（まだお題が出ていません）";
-        roundMeta.textContent = "ラウンド: -";
-        phaseBadge.textContent = "お題待ち";
-        resultsCard.style.display = "none";
-      } else {
-        currentPromptEl.textContent = latestRound.prompt || "";
-        roundMeta.textContent = `第${latestRound.roundNumber || 1}問（出題: ${latestRound.createdBy || "採点者"}）`;
-        phaseBadge.textContent = latestRound.announced ? "結果発表済み" : "回答受付中";
-        resultsCard.style.display = latestRound.announced ? "block" : "none";
-      }
+      const hasRound = !!(latestRound && latestRound.roundId);
+      const isAnnounced = !!(latestRound && latestRound.announced);
+      const phaseText = !hasRound ? "お題待ち" : isAnnounced ? "結果発表済み" : "回答受付中";
+      const promptText = hasRound ? (latestRound.prompt || "") : "（まだお題が出ていません）";
+      const roundText = hasRound
+        ? `第${latestRound.roundNumber || 1}問（出題: ${latestRound.createdBy || "採点者"}）`
+        : "ラウンド: -";
 
-      // プレイヤー回答可否
+      judgePhaseBadge.textContent = phaseText;
+      playerPhaseBadge.textContent = phaseText;
+      judgeCurrentPrompt.textContent = promptText;
+      playerCurrentPrompt.textContent = promptText;
+      judgeRoundMeta.textContent = roundText;
+      playerRoundMeta.textContent = roundText;
+
+      // プレイヤー回答可否（1お題につき1回まで）
       const alreadyAnswered = !!(myMemberKey && latestAnswers[myMemberKey]);
-      if (myRole !== "player") {
-        submitAnswerBtn.disabled = true;
-        answerLimitText.textContent = "プレイヤー枠で参加すると回答できます（1つのお題につき1回まで）。";
-      } else if (!latestRound || !latestRound.roundId) {
+      if (!hasRound) {
         submitAnswerBtn.disabled = true;
         answerLimitText.textContent = "採点者がお題を出すまでお待ちください。";
-      } else if (latestRound.announced) {
+      } else if (isAnnounced) {
         submitAnswerBtn.disabled = true;
         answerLimitText.textContent = "このお題は結果発表済みです。次のお題をお待ちください。";
       } else if (alreadyAnswered) {
         submitAnswerBtn.disabled = true;
-        answerLimitText.textContent = "このお題にはすでに回答済みです（1お題につき1回まで）。";
+        answerLimitText.textContent = "このお題にはすでに1回回答済みです。次のお題をお待ちください。";
       } else {
         submitAnswerBtn.disabled = false;
         answerLimitText.textContent = "このお題にはまだ回答していません（送信できるのは1回だけです）。";
@@ -598,29 +699,34 @@
       const ranked = computeRankedAnswers(latestAnswers);
 
       // 結果発表の自動集計・順位表示
-      if (latestRound && latestRound.announced) {
-        if (ranked.length === 0) {
-          resultsList.innerHTML = "このお題への回答はありませんでした。";
-        } else {
-          resultsList.innerHTML = ranked.map((item) => `
-            <div class="rank-card">
-              <div class="rank-top">第${item.rank}位：合計 ${item.total} 枚（採点者1: ${item.z1}枚 / 採点者2: ${item.z2}枚）</div>
-              <div style="margin-top: 6px; font-size: 16px;"><strong>${escapeHtml(item.text)}</strong></div>
-              <div class="meta">回答者: ${escapeHtml(item.playerName)}</div>
-            </div>
-          `).join("");
-        }
+      judgeResultsCard.style.display = isAnnounced ? "block" : "none";
+      playerResultsCard.style.display = isAnnounced ? "block" : "none";
+
+      if (isAnnounced) {
+        const resultsHtml = ranked.length === 0
+          ? "このお題への回答はありませんでした。"
+          : ranked.map((item) => `
+              <div class="rank-card">
+                <div class="rank-top">第${item.rank}位：合計 ${item.total} 枚（採点者1: ${item.z1}枚 / 採点者2: ${item.z2}枚）</div>
+                <div style="margin-top: 6px; font-size: 16px;"><strong>${escapeHtml(item.text)}</strong></div>
+                <div class="meta">回答者: ${escapeHtml(item.playerName)}</div>
+              </div>
+            `).join("");
+        judgeResultsList.innerHTML = resultsHtml;
+        playerResultsList.innerHTML = resultsHtml;
       }
 
-      // 回答一覧・採点UI
+      // 回答一覧
       if (ranked.length === 0) {
-        answersList.innerHTML = "まだ回答はありません。";
+        judgeAnswersList.innerHTML = "まだ回答はありません。";
+        playerAnswersList.innerHTML = "まだ回答はありません。";
         return;
       }
 
-      answersList.innerHTML = ranked.map((item) => {
-        const canJudge1 = myRole === "judge" && mySlot === 1 && !latestRound?.announced;
-        const canJudge2 = myRole === "judge" && mySlot === 2 && !latestRound?.announced;
+      // 採点者専用画面の回答一覧（座布団1〜5枚）
+      judgeAnswersList.innerHTML = ranked.map((item) => {
+        const canJudge1 = myRole === "judge" && mySlot === 1 && !isAnnounced;
+        const canJudge2 = myRole === "judge" && mySlot === 2 && !isAnnounced;
 
         const optionsHtml = (selectedVal) => [0, 1, 2, 3, 4, 5].map((n) => {
           const label = n === 0 ? "未選択" : `座布団 ${n}枚`;
@@ -650,7 +756,15 @@
         `;
       }).join("");
 
-      answersList.querySelectorAll(".z1-select").forEach((sel) => {
+      // 参加者専用画面の回答一覧
+      playerAnswersList.innerHTML = ranked.map((item) => `
+        <div class="answer-item">
+          <div><strong>${escapeHtml(item.text)}</strong></div>
+          <div class="meta">回答者: ${escapeHtml(item.playerName)}${isAnnounced ? ` ・ 座布団合計: <strong>${item.total}枚</strong>` : ""}</div>
+        </div>
+      `).join("");
+
+      judgeAnswersList.querySelectorAll(".z1-select").forEach((sel) => {
         sel.addEventListener("change", async () => {
           if (!latestRound?.roundId || myRole !== "judge" || mySlot !== 1) return;
           const ansKey = sel.getAttribute("data-key");
@@ -662,7 +776,7 @@
         });
       });
 
-      answersList.querySelectorAll(".z2-select").forEach((sel) => {
+      judgeAnswersList.querySelectorAll(".z2-select").forEach((sel) => {
         sel.addEventListener("change", async () => {
           if (!latestRound?.roundId || myRole !== "judge" || mySlot !== 2) return;
           const ansKey = sel.getAttribute("data-key");
@@ -675,13 +789,13 @@
       });
     }
 
-    joinBtn.addEventListener("click", joinRoom);
-    leaveBtn.addEventListener("click", leaveCurrentRoom);
+    joinBtn.addEventListener("click", joinRoomAndSwitchScreen);
+    switchLobbyBtn.addEventListener("click", returnToLobby);
+    copyAiPromptBtn.addEventListener("click", copyAiPrompt);
     postPromptBtn.addEventListener("click", postNewPrompt);
     announceBtn.addEventListener("click", announceResults);
     submitAnswerBtn.addEventListener("click", submitAnswer);
 
-    // ブラウザを閉じるときに退出処理を試みる
     window.addEventListener("beforeunload", () => {
       if (myMemberKey) {
         remove(ref(db, `rooms/${currentRoomId}/members/${myMemberKey}`));
